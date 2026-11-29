@@ -30,9 +30,11 @@ import { buildFilmstrip, type FilmstripFrame } from "./eyes/filmstrip.js";
 import { checkContentBounds, checkTextContrast } from "./eyes/audit.js";
 import { checkTextLayout } from "./eyes/textlayout.js";
 import { num } from "./renderer/utils.js";
+import { checkBytes, checkConfigLimits, countElements, resolveLimits } from "./limits.js";
 
 const _require = createRequire(import.meta.url);
 const { version: VERSION } = _require("../package.json") as { version: string };
+const LIMITS = resolveLimits();
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -64,19 +66,6 @@ function resolveContent(content?: string, artifact?: string): { svg: string } | 
   }
   if (content !== undefined) return { svg: content };
   return { error: "Provide either 'artifact' (id from render_svg) or 'content' (SVG string)." };
-}
-
-/** Count all elements recursively (including pattern expansions). */
-function countElements(elements: AnyElement[]): number {
-  return elements.reduce((sum, el) => {
-    if (el.type === "group")         return sum + 1 + countElements(el.children as AnyElement[]);
-    if (el.type === "radial-group")  return sum + 1 + el.count;
-    if (el.type === "arc-group")     return sum + 1 + el.count;
-    if (el.type === "grid-group")    return sum + 1 + (el.cols * el.rows);
-    if (el.type === "scatter-group") return sum + 1 + el.count;
-    if (el.type === "path-group")    return sum + 1 + el.count;
-    return sum + 1;
-  }, 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -150,6 +139,15 @@ server.registerTool(
       }
       const config = parseResult.data;
 
+      const configLimit = checkConfigLimits(config, LIMITS);
+      if (configLimit !== null) {
+        console.error(`[nakkas] render_svg LIMIT — ${configLimit}`);
+        return {
+          content: [{ type: "text" as const, text: `Config over limit: ${configLimit}` }],
+          isError: true,
+        };
+      }
+
       // Schema-valid configs can still be internally broken: dangling
       // url(#id) references and duplicate IDs render wrong output with no
       // visible cause. Catch them here, before a wasted preview round-trip.
@@ -173,6 +171,14 @@ server.registerTool(
       drainRenderWarnings(); // discard leftovers from any earlier failed render
       let svg = renderSVG(config);
       if (out.minify) svg = minifySVG(svg);
+      const byteLimit = checkBytes(Buffer.byteLength(svg), LIMITS);
+      if (byteLimit !== null) {
+        console.error(`[nakkas] render_svg LIMIT — ${byteLimit}`);
+        return {
+          content: [{ type: "text" as const, text: `Output over limit: ${byteLimit}` }],
+          isError: true,
+        };
+      }
       const renderWarnings = drainRenderWarnings();
       const elapsed = Date.now() - start;
       const elementCount = countElements(config.elements);
@@ -343,6 +349,13 @@ Render SVG content to a PNG image so the AI can visually inspect the output.
           isError: true,
         };
       }
+      const byteLimit = checkBytes(Buffer.byteLength(resolved.svg), LIMITS);
+      if (byteLimit !== null) {
+        return {
+          content: [{ type: "text" as const, text: `Input over limit: ${byteLimit}` }],
+          isError: true,
+        };
+      }
       const pngBuffer = renderPreview(resolved.svg, format, width);
       const base64 = pngBuffer.toString("base64");
       const elapsed = Date.now() - start;
@@ -432,6 +445,13 @@ The actual saved path is returned in the response.
         console.error(`[nakkas] save INPUT ERROR — ${resolved.error}`);
         return {
           content: [{ type: "text" as const, text: resolved.error }],
+          isError: true,
+        };
+      }
+      const byteLimit = checkBytes(Buffer.byteLength(resolved.svg), LIMITS);
+      if (byteLimit !== null) {
+        return {
+          content: [{ type: "text" as const, text: `Input over limit: ${byteLimit}` }],
           isError: true,
         };
       }
