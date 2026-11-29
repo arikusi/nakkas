@@ -30,6 +30,7 @@ import { buildFilmstrip, type FilmstripFrame } from "./eyes/filmstrip.js";
 import { checkContentBounds, checkTextContrast } from "./eyes/audit.js";
 import { checkTextLayout } from "./eyes/textlayout.js";
 import { num } from "./renderer/utils.js";
+import { describeConfig, type DescribeSection } from "./describe.js";
 
 const _require = createRequire(import.meta.url);
 const { version: VERSION } = _require("../package.json") as { version: string };
@@ -450,6 +451,31 @@ The actual saved path is returned in the response.
       };
     }
   }
+);
+
+// ---------------------------------------------------------------------------
+// Tool: describe_config
+// ---------------------------------------------------------------------------
+
+server.registerTool(
+  "describe_config",
+  {
+    title: "Describe SVG config",
+    description: `Return the SVGConfig reference: canvas, defs, element types and their required fields, CSS/SMIL animation syntax, and the output options.
+
+Read this once before authoring a complex config. It is cheaper than discovering field names through validation errors, and it names the two field differences that trip up most configs (text uses "content"; transform animations need transformBox + transformOrigin).`,
+    inputSchema: z.object({
+      section: z
+        .enum(["all", "canvas", "defs", "elements", "animations", "output", "example"])
+        .default("all")
+        .describe("Which part of the reference to return; 'all' returns everything."),
+    }),
+  },
+  async ({ section }) => ({
+    content: [
+      { type: "text" as const, text: describeConfig(section as DescribeSection) },
+    ],
+  })
 );
 
 // ---------------------------------------------------------------------------
