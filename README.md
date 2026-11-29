@@ -98,6 +98,34 @@ claude mcp add nakkas npx nakkas@latest
 }
 ```
 
+### Run over HTTP (containers, hosted)
+
+The server speaks **stdio by default**. Set `MCP_TRANSPORT=http` to serve
+stateless [Streamable HTTP](https://modelcontextprotocol.io/specification/2025-03-26/basic/transports#streamable-http)
+instead — one fresh server per request, no session state, artifacts shared
+across requests in the same process:
+
+```bash
+MCP_TRANSPORT=http PORT=8000 npx nakkas
+# MCP endpoint: http://127.0.0.1:8000/mcp
+# health:       http://127.0.0.1:8000/health
+```
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `MCP_TRANSPORT` | `stdio` | `stdio` or `http` |
+| `PORT` | `8000` | listening port |
+| `MCP_BIND` | `127.0.0.1` | bind address |
+| `MCP_ENDPOINT` | `/mcp` | MCP path |
+| `MCP_ALLOWED_HOSTS` | loopback + bind | comma-separated `Host` allowlist |
+| `MCP_ALLOWED_ORIGINS` | empty (refuse cross-origin) | comma-separated `Origin` allowlist; non-browser clients send no `Origin` |
+| `MCP_MAX_BODY_BYTES` | `4 MiB` | request body cap |
+
+The server binds to loopback by default. Behind a reverse proxy, set
+`MCP_BIND=0.0.0.0`, `MCP_ALLOWED_HOSTS=<public host>` and
+`MCP_ALLOWED_ORIGINS=<allowed browser origins>`; an empty origin list refuses
+every cross-origin request.
+
 ### Local Development
 
 ```bash

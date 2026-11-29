@@ -15,7 +15,17 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const source = readFileSync(join(here, "../src/index.ts"), "utf8");
+// The tool descriptions live in index.ts before the server factory split and
+// in server.ts after it; read whichever exists so the guard survives the move.
+const source = ["../src/server.ts", "../src/index.ts"]
+  .map((relative) => {
+    try {
+      return readFileSync(join(here, relative), "utf8");
+    } catch {
+      return "";
+    }
+  })
+  .join("\n");
 
 function renderSvgDescription(): string {
   const start = source.indexOf("description: `Render animated SVG");
